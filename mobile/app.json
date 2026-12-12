@@ -34,7 +34,8 @@
       "expo-font",
       "expo-splash-screen",
       "expo-status-bar",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-web-browser"
     ],
     "owner": "cucuadvertising",
     "extra": {

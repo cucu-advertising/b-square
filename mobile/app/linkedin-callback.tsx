@@ -6,6 +6,10 @@ import { useSession } from '../lib/session';
 import { useThemeColors } from '../lib/theme';
 import { PrimaryButton } from '../components/PrimaryButton';
 
+// The sign-in sheet and the deep link can both deliver the same ticket
+// (Android); a ticket is single-use, so only handle each one once.
+const handledTickets = new Set<string>();
+
 export default function LinkedInCallback() {
   const c = useThemeColors();
   const { ticket, error: oauthError } = useLocalSearchParams<{ticket?: string; error?: string}>();
@@ -15,6 +19,8 @@ export default function LinkedInCallback() {
   useEffect(() => {
     if (oauthError) { setMessage(oauthError); return; }
     if (!ticket) { setMessage('LinkedIn verification did not return a valid session.'); return; }
+    if (handledTickets.has(ticket)) return;
+    handledTickets.add(ticket);
     let active = true;
     const complete = async () => {
       try {
