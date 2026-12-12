@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Share, Text, View } from 'react-native';
 import { Bookmark, ChevronRight, MapPin, Search, ShieldCheck, X } from 'lucide-react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { api, Member } from '../../lib/api';
@@ -39,6 +39,9 @@ export default function NearbyScreen() {
   const remaining = Math.max(0, ordered.length - index);
   const headline = member ? member.headline || member.role_title || member.industry || 'Business owner' : '';
   const description = member ? member.bio || 'Explore this member’s business and discover where your work intersects.' : '';
+  const invite = () => {
+    void Share.share({ message: 'I’m on B Square, a private network for founders and business owners. Apply to join me: https://bsquare.club' }).catch(() => undefined);
+  };
   const pass = () => { setActionError(''); setIndex(i => i + 1); };
   const connect = async () => {
     if (!member || busy) return;
@@ -65,10 +68,21 @@ export default function NearbyScreen() {
         </ScalePressable>)}
       </View>
     </View>
-    {loading ? <LoadingState /> : error ? <MessageState message={error} retry={refresh} /> : !member ? <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 30 }}>
+    {loading ? <LoadingState /> : error ? <MessageState message={error} retry={refresh} /> : members.length === 0 ? <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 30 }}>
+      <View style={{ alignItems: 'center' }}><Eyebrow>FOUNDING MEMBER</Eyebrow></View>
+      <Text style={{ fontFamily: 'Ubuntu_700Bold', color: c.text, fontSize: 31, lineHeight: 38, textAlign: 'center', marginTop: 12 }}>You're one of the first here.</Text>
+      <Text style={{ fontFamily: 'Ubuntu_400Regular', color: c.textDim, fontSize: 16, lineHeight: 24, textAlign: 'center', marginTop: 16, marginBottom: 30 }}>B Square is admitting its first members now. Invite the founders you'd most like to meet, and they'll show up here once they're approved.</Text>
+      <PrimaryButton label="Invite a founder" onPress={invite} />
+      <ScalePressable accessibilityRole="button" onPress={refresh} style={{ alignSelf: 'center', padding: 14, marginTop: 6 }}>
+        <Text style={{ color: c.accent, fontFamily: 'Ubuntu_700Bold', fontSize: 13 }}>Check again</Text>
+      </ScalePressable>
+    </View> : !member ? <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 30 }}>
       <Text style={{ fontFamily: 'Ubuntu_700Bold', color: c.text, fontSize: 31, lineHeight: 38, textAlign: 'center' }}>Your next hello is on its way.</Text>
       <Text style={{ fontFamily: 'Ubuntu_400Regular', color: c.textDim, fontSize: 16, lineHeight: 24, textAlign: 'center', marginTop: 16, marginBottom: 30 }}>You've explored the available members. Check back as your circle grows.</Text>
       <PrimaryButton label="Explore again" onPress={refresh} />
+      <ScalePressable accessibilityRole="button" onPress={invite} style={{ alignSelf: 'center', padding: 14, marginTop: 6 }}>
+        <Text style={{ color: c.accent, fontFamily: 'Ubuntu_700Bold', fontSize: 13 }}>Invite a founder</Text>
+      </ScalePressable>
     </View> : <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 19, paddingBottom: 20 }}>
       <View style={{ borderColor: c.glassBorder, borderWidth: 1, backgroundColor: c.surface, borderRadius: 22, padding: 21, minHeight: 460, marginTop: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
