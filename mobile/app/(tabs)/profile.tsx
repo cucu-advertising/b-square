@@ -1,3 +1,4 @@
+import { KeyboardScreen } from '../../components/KeyboardScreen';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, ScrollView, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -63,7 +64,7 @@ export default function ProfileScreen() {
   );
   const fieldStyle = { borderWidth: 1, borderColor: c.glassBorder, borderRadius: 13, backgroundColor: '#081F5B', padding: 16, fontFamily: 'Ubuntu_400Regular' as const, color: c.text, fontSize: 15 };
 
-  return <ScrollView style={{ flex: 1, backgroundColor: c.void }} contentContainerStyle={{ paddingBottom: 55 }} keyboardShouldPersistTaps="handled">
+  return <KeyboardScreen><ScrollView style={{ flex: 1, backgroundColor: c.void }} contentContainerStyle={{ paddingBottom: 55 }} keyboardShouldPersistTaps="handled">
     <SectionHeading title="My profile." subtitle="Your identity in the Bsquare community." />
     <View style={{ marginHorizontal: 21, backgroundColor: c.surface, borderWidth: 1, borderColor: c.glassBorder, borderRadius: 20, overflow: 'hidden', paddingBottom: 23, marginBottom: 25, alignItems: 'center' }}>
       <View style={{ alignSelf: 'stretch' }}><ProfileCoverEditor name={user?.name || 'B Square'} company={user?.company_name} photo={user?.profilePhoto} logo={user?.companyLogo} height={170} onPicked={images => void saveImages(images)} onError={setPhotoError} /></View>
@@ -114,5 +115,5 @@ export default function ProfileScreen() {
         <Text style={{ fontFamily: 'Ubuntu_700Bold', color: '#FFB6B6' }}>Delete my account permanently</Text>
       </ScalePressable>
     </View>
-  </ScrollView>;
+  </ScrollView></KeyboardScreen>;
 }

@@ -1,5 +1,6 @@
+import { KeyboardScreen } from '../../components/KeyboardScreen';
 import { useCallback, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, Send } from 'lucide-react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { api, ChatMessage } from '../../lib/api';
@@ -38,7 +39,7 @@ export default function ConversationScreen() {
     catch (e) { setError(e instanceof Error ? e.message : 'Message not sent'); }
     finally { setSending(false); }
   };
-  return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.void }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <KeyboardScreen>
     <ScalePressable onPress={() => router.back()} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 22, paddingTop: 31, paddingBottom: 19, gap: 9, borderBottomWidth: 1, borderBottomColor: c.glassBorder }}>
       <ArrowLeft color={c.accent} size={19} />
       <Text style={{ fontFamily: 'Ubuntu_700Bold', color: c.text, fontSize: 17 }}>Conversation</Text>
@@ -61,5 +62,5 @@ export default function ConversationScreen() {
         <Send size={19} color={c.onAccent} />
       </ScalePressable>
     </View>
-  </KeyboardAvoidingView>;
+  </KeyboardScreen>;
 }

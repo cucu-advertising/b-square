@@ -1,5 +1,6 @@
+import { KeyboardScreen } from './KeyboardScreen';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../lib/api';
 import { ProfileImages } from '../lib/images';
@@ -54,7 +55,7 @@ export function JoinForm({ via, token, email = '', name: knownName = '' }: Props
     done: ['APPLICATION SENT', "You're on the list.", "Our team checks every founder. We'll email you as soon as you're approved, then just sign in the same way."],
   }[step];
 
-  return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.void }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <KeyboardScreen>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 66, paddingBottom: 60 }}>
       <Eyebrow>{copy[0]}</Eyebrow>
       <Text style={{ color: c.text, fontFamily: 'Ubuntu_700Bold', fontSize: 36, lineHeight: 43, marginTop: 16 }}>{copy[1]}</Text>
@@ -81,5 +82,5 @@ export function JoinForm({ via, token, email = '', name: knownName = '' }: Props
       </> : null}
       {step === 'done' ? <PrimaryButton label="Done" onPress={() => router.replace('/login')} /> : null}
     </ScrollView>
-  </KeyboardAvoidingView>;
+  </KeyboardScreen>;
 }

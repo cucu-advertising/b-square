@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Ref, useState } from 'react';
 import { Text, TextInput, TextInputProps, View } from 'react-native';
 import { CITIES } from '../lib/cities';
 import { BSQUARE, useThemeColors } from '../lib/theme';
@@ -9,7 +9,7 @@ export function FieldLabel({ children }: { children: string }) {
   return <Text style={{ color: c.textDim, fontFamily: 'Ubuntu_500Medium', marginBottom: 8 }}>{children}</Text>;
 }
 
-export function Field({ label, style, ...props }: TextInputProps & { label: string }) {
+export function Field({ label, style, ...props }: TextInputProps & { label: string; ref?: Ref<TextInput> }) {
   const c = useThemeColors();
   return <View style={{ marginBottom: 18 }}>
     <FieldLabel>{label}</FieldLabel>

@@ -1,3 +1,4 @@
+import { KeyboardScreen } from '../../components/KeyboardScreen';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -47,7 +48,7 @@ export default function AdmissionReviewScreen() {
     fontFamily: 'Ubuntu_400Regular' as const, padding: 14,
     minHeight: 96 as const, textAlignVertical: 'top' as const,
   };
-  return <ScrollView style={{ flex: 1, backgroundColor: c.void }} contentContainerStyle={{ padding: 22, paddingTop: 45, paddingBottom: 85 }} keyboardShouldPersistTaps="handled">
+  return <KeyboardScreen><ScrollView style={{ flex: 1, backgroundColor: c.void }} contentContainerStyle={{ padding: 22, paddingTop: 45, paddingBottom: 85 }} keyboardShouldPersistTaps="handled">
     <ScalePressable onPress={() => router.back()} accessibilityRole="button" style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 12 }}>
       <ArrowLeft color={c.accent} size={19} />
       <Text style={{ color: c.accent, fontFamily: 'Ubuntu_500Medium' }}>My profile</Text>
@@ -100,5 +101,5 @@ export default function AdmissionReviewScreen() {
         </View>
       </View> : null}
     </View>)}
-  </ScrollView>;
+  </ScrollView></KeyboardScreen>;
 }

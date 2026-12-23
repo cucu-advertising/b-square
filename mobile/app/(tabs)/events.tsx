@@ -1,3 +1,4 @@
+import { KeyboardScreen } from '../../components/KeyboardScreen';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -42,7 +43,7 @@ export default function EventsScreen() {
   ]);
   const choices = [...new Set([home, ...CITIES].filter(Boolean))];
 
-  return <View style={{ flex: 1, backgroundColor: c.void }}>
+  return <KeyboardScreen>
     <SectionHeading title={`Events in ${city}.`} subtitle="Business meetups, summits and expos worth your time." />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 22, paddingBottom: 16 }}>
       {choices.map(name => <Chip key={name} label={name} selected={name === city} onPress={() => { setEvents([]); setPicked(name); }} />)}
@@ -78,5 +79,5 @@ export default function EventsScreen() {
           </View>
         </View>)}
       </ScrollView>}
-  </View>;
+  </KeyboardScreen>;
 }

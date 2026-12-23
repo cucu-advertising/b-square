@@ -1,6 +1,7 @@
+import { KeyboardScreen } from '../components/KeyboardScreen';
 import { useThemeColors } from '../lib/theme';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { ScalePressable } from '../components/AnimatedUI';
@@ -24,7 +25,7 @@ export default function ForgotPasswordScreen() {
     } finally { setBusy(false); }
   };
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.void }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardScreen>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 26, paddingTop: 66, paddingBottom: 45 }}>
         <ScalePressable onPress={() => router.back()} accessibilityRole="button" style={{ paddingVertical: 12 }}>
           <Text style={{ fontFamily: 'Ubuntu_500Medium', color: colors.accent }}>← Back to sign in</Text>
@@ -42,6 +43,6 @@ export default function ForgotPasswordScreen() {
           <PrimaryButton label={busy ? 'Sending...' : 'Send reset link'} disabled={busy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())} onPress={submit} />
         </> : <PrimaryButton label="Back to sign in" onPress={() => router.replace('/login')} />}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, ScrollView, Text, View } from 'react-native';
+import { KeyboardScreen } from '../components/KeyboardScreen';
+import { useEffect, useRef, useState } from 'react';
+import { Linking, ScrollView, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSession } from '../lib/session';
 import { useThemeColors } from '../lib/theme';
@@ -31,6 +32,7 @@ export default function LoginScreen() {
   const [wait, setWait] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const passwordInput = useRef<TextInput>(null);
   const cleanEmail = email.trim().toLowerCase();
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
 
@@ -72,9 +74,10 @@ export default function LoginScreen() {
       <Text style={{ color: c.accent, fontFamily: 'Ubuntu_500Medium' }}>{label}</Text>
     </ScalePressable>;
   const emailField = <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
-    autoComplete="email" textContentType="emailAddress" placeholder="you@company.com" returnKeyType="go" onSubmitEditing={step === 'start' ? sendCode : undefined} />;
+    autoComplete="email" textContentType="emailAddress" placeholder="you@company.com" returnKeyType={step === 'start' ? 'go' : 'next'} submitBehavior={step === 'start' ? undefined : 'submit'}
+    onSubmitEditing={() => step === 'start' ? void sendCode() : passwordInput.current?.focus()} />;
 
-  return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.void }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <KeyboardScreen>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: 66, paddingHorizontal: 26, paddingBottom: 40 }}>
       <BrandMark size={43} />
       <Text style={{ color: c.text, fontFamily: 'Ubuntu_700Bold', fontSize: 38, lineHeight: 45, letterSpacing: -0.8, marginTop: 36 }}>{COPY[step][0]}</Text>
@@ -96,7 +99,7 @@ export default function LoginScreen() {
       </> : null}
       {step === 'password' ? <>
         {emailField}
-        <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" placeholder="Your password" returnKeyType="go" onSubmitEditing={passwordSignIn} />
+        <Field ref={passwordInput} label="Password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" textContentType="password" placeholder="Your password" returnKeyType="go" onSubmitEditing={passwordSignIn} />
         <PrimaryButton label={busy ? 'Signing in…' : 'Sign in'} disabled={busy || !isConfigured() || !validEmail || !password} onPress={passwordSignIn} />
         {link('Forgot password?', () => router.push('/forgot-password'))}
       </> : null}
@@ -107,5 +110,5 @@ export default function LoginScreen() {
       {step === 'start' ? link('Sign in with a password', () => go('password')) : step === 'password' ? link('Join, or use an email code', () => go('start')) : null}
       <Text onPress={() => { void Linking.openURL('https://bsquare.club/privacy-policy'); }} accessibilityRole="link" style={{ color: c.textFaint, fontFamily: 'Ubuntu_400Regular', fontSize: 12, textAlign: 'center', padding: 8 }}>Privacy policy</Text>
     </ScrollView>
-  </KeyboardAvoidingView>;
+  </KeyboardScreen>;
 }
