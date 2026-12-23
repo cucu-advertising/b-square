@@ -4,12 +4,14 @@ import { House, UsersRound, CalendarDays, MessageCircle, UserRound } from 'lucid
 import { ActivityIndicator, View } from 'react-native';
 import { useThemeColors } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
+import { usePush } from '../../lib/push';
 import { useSession } from '../../lib/session';
 
 export default function TabsLayout() {
   const router = useRouter();
   const c = useThemeColors();
   const { user, loading, hydrate } = useSession();
+  usePush(user?.id);
   useEffect(() => { if (!user && loading) void hydrate(); }, [user, loading, hydrate]);
   useEffect(() => { if (!loading && !user) router.replace('/login'); }, [loading, user, router]);
   if (!user) return <View style={{ flex: 1, backgroundColor: c.void, justifyContent: 'center' }}><ActivityIndicator color={c.accent} /></View>;

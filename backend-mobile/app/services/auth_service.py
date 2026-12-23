@@ -302,6 +302,7 @@ class AuthService:
             {"$or": [{"profileUserId": user_id}, {"viewerUserId": user_id}]}
         )
         await db.refresh_tokens.delete_many({"user_id": user_id})
+        await db.push_tokens.delete_many({"userId": user_id})
         # Remove this user from anyone else's block list too.
         await db.users.update_many({}, {"$pull": {"blockedUserIds": user_id}})
         await self.users.collection.delete_one({"_id": user["_id"]})

@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, X, ArrowUpRight } from 'lucide-react-native';
 import { api, RequestItem, Member } from '../../lib/api';
 import { useThemeColors } from '../../lib/theme';
@@ -31,6 +31,9 @@ export default function RequestsScreen() {
     finally { setLoading(false); }
   }, []);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+  // Opened from a notification, possibly while this screen is already showing.
+  const { panel: opened, from } = useLocalSearchParams<{ panel?: string; from?: string }>();
+  useEffect(() => { if (from && opened === 'Received') { setPanel('Received'); void refresh(); } }, [opened, from, refresh]);
   const act = async (id: string, accept: boolean) => {
     if (busy) return;
     setBusy(id); setError('');

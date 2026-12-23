@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     serpapi_api_key: str = ""
     events_refresh_hours: int = 48
     events_daily_search_limit: int = 30
+    # Only needed if "enhanced push security" is turned on in the Expo account.
+    expo_access_token: str = ""
     apple_bundle_id: str = "com.cucuadvertising.bsquare"
 
     @property

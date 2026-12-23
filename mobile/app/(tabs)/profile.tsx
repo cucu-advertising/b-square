@@ -6,6 +6,7 @@ import { ChevronRight, LockKeyhole, LogOut, ShieldCheck, Trash2 } from 'lucide-r
 import { useThemeColors } from '../../lib/theme';
 import { useSession } from '../../lib/session';
 import { api } from '../../lib/api';
+import { unregisterPush } from '../../lib/push';
 import { Eyebrow, VerifiedPill } from '../../components/BrandUI';
 import { CityPicker } from '../../components/FormUI';
 import { ProfileCoverEditor } from '../../components/ProfileCover';
@@ -53,7 +54,7 @@ export default function ProfileScreen() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update profile'); }
     finally { setSaving(false); }
   };
-  const logout = async () => { await signOut(); router.replace('/login'); };
+  const logout = async () => { await unregisterPush(); await signOut(); router.replace('/login'); };
   const deleteAccount = () => Alert.alert(
     'Permanently delete your account?',
     'This permanently deletes your membership and associated account information. This cannot be undone.',

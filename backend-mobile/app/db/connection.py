@@ -41,6 +41,7 @@ async def _ensure_indexes() -> None:
     await db.email_entry_codes.create_index("expiresAt", expireAfterSeconds=0)
     await db.application_image_tickets.create_index("expiresAt", expireAfterSeconds=0)
     await db.event_feeds.create_index("expiresAt", expireAfterSeconds=0)
+    await db.push_tokens.create_index("userId")
     await db.events.create_index("sourceKey", unique=True)
     await db.events.create_index([("city", 1), ("endDate", 1)])
     await db.linkedin_oauth_states.create_index("expiresAt", expireAfterSeconds=0)

@@ -37,6 +37,13 @@
       "expo-secure-store",
       "expo-web-browser",
       [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#0B2980"
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Choose a profile photo and company logo to show other B Square members.",

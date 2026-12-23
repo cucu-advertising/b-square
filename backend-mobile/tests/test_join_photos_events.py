@@ -235,3 +235,52 @@ def test_events_import_limits_and_moderation(run, monkeypatch):
         r = await client.get("/events", headers=me)
         assert [e["title"] for e in r.json()["events"]] == ["MSME Meet"], "Provider outage keeps stored events"
     run(scenario)
+
+
+def test_connection_request_pushes_to_the_recipients_phone(run, monkeypatch):
+    from app.services import push_service
+
+    sent, tickets = [], []
+
+    class FakeExpo:
+        def __init__(self, **_): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *_): pass
+
+        async def post(self, url, headers, json):
+            sent.extend(json)
+            return httpx.Response(200, json={"data": tickets or [{"status": "ok"}] * len(json)},
+                                  request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(push_service.httpx, "AsyncClient", FakeExpo)
+    phone = {"token": "ExponentPushToken[phone-1]"}
+
+    async def scenario(client, db, mail):
+        a, asha = await member(db, "a@acme.in", founderName="Asha Patil")
+        b, ravi = await member(db, "b@acme.in")
+        c, meera = await member(db, "c@acme.in")
+        assert (await client.put("/notifications/push-token", json=phone)).status_code == 401
+        assert (await client.put("/notifications/push-token", json={"token": "x"}, headers=ravi)).status_code == 422
+        assert (await client.put("/notifications/push-token", json=phone, headers=ravi)).status_code == 200
+
+        r = await client.post(f"/connections/request/{b}", headers=asha)
+        assert r.status_code == 200 and "notice" not in r.json()
+        assert [(m["to"], m["body"]) for m in sent] == [(phone["token"], "Asha Patil wants to connect")]
+
+        await client.delete(f"/connections/request/{r.json()['requestId']}", headers=asha)
+        assert (await client.post(f"/connections/request/{b}", headers=asha)).status_code == 200
+        assert len(sent) == 1, "Cancel and re-send must not buzz again"
+
+        await client.post(f"/users/{c}/block", headers=ravi)
+        assert (await client.post(f"/connections/request/{b}", headers=meera)).status_code == 404
+        assert len(sent) == 1, "Blocked members cannot reach the phone"
+
+        await client.request("DELETE", "/notifications/push-token", json=phone, headers=asha)
+        assert await db.push_tokens.count_documents({}) == 1, "Only the owner can turn a phone off"
+        await client.put("/notifications/push-token", json=phone, headers=meera)
+        assert (await db.push_tokens.find_one({}))["userId"] == c, "A shared phone follows the current sign-in"
+
+        tickets.append({"status": "error", "details": {"error": "DeviceNotRegistered"}})
+        assert (await client.post(f"/connections/request/{c}", headers=asha)).status_code == 200
+        assert await db.push_tokens.count_documents({}) == 0, "Uninstalled phones are forgotten"
+    run(scenario)
