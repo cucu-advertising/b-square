@@ -4,7 +4,8 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, MapPin, ShieldCheck, AlertTriangle } from 'lucide-react-native';
 import { api, Member } from '../../lib/api';
 import { useThemeColors } from '../../lib/theme';
-import { Avatar, Eyebrow, VerifiedPill } from '../../components/BrandUI';
+import { Eyebrow, VerifiedPill } from '../../components/BrandUI';
+import { ProfileCover } from '../../components/ProfileCover';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScalePressable } from '../../components/AnimatedUI';
 import { LoadingState, MessageState } from '../../components/ScreenStates';
@@ -52,9 +53,9 @@ export default function MemberScreen() {
     </ScalePressable>
     {loading ? <LoadingState /> : error && !member ? <MessageState message={error} retry={refresh} /> : member ?
       <ScrollView contentContainerStyle={{ paddingHorizontal: 23, paddingBottom: 55 }}>
-        <View style={{ alignItems: 'center', paddingTop: 16, paddingBottom: 26 }}>
-          <Avatar name={member.name} photo={member.profilePhoto} size={124} />
-          <Text style={{ fontFamily: 'Ubuntu_700Bold', color: c.text, fontSize: 29, lineHeight: 34, marginTop: 26, textAlign: 'center' }}>{member.name}</Text>
+        <View style={{ marginHorizontal: -23 }}><ProfileCover name={member.name} company={member.company_name} photo={member.profilePhoto} logo={member.companyLogo} height={190} avatarSize={124} /></View>
+        <View style={{ alignItems: 'center', paddingBottom: 26 }}>
+          <Text style={{ fontFamily: 'Ubuntu_700Bold', color: c.text, fontSize: 29, lineHeight: 34, marginTop: 16, textAlign: 'center' }}>{member.name}</Text>
           <Text style={{ fontFamily: 'Ubuntu_400Regular', fontSize: 14, color: c.textDim, lineHeight: 20, textAlign: 'center', marginTop: 9 }}>{member.role_title || member.headline || 'Member'}{member.company_name ? ' · ' + member.company_name : ''}</Text>
           {member.verification_status === 'approved' ? <View style={{ marginTop: 19 }}><VerifiedPill label="Verified founder" /></View> : null}
         </View>

@@ -8,13 +8,15 @@ import secrets
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr, Field
 from pymongo.errors import DuplicateKeyError
 
 from app.api.deps import get_auth_service
+from app.api.v1.application_images import issue_image_token
 from app.api.v1.signup_email import digest
+from app.core.cities import canonical_city
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.connection import get_db
@@ -22,6 +24,7 @@ from app.models.user import new_user_document
 from app.services import linkedin_oauth
 from app.services.admission import is_eligible_role
 from app.services.auth_service import AuthService, serialize_user
+from app.services.email_service import notify_reviewers
 
 router = APIRouter(prefix="/auth/linkedin", tags=["auth"])
 _STATE_TTL = timedelta(minutes=10)
@@ -137,6 +140,7 @@ async def linkedin_complete(
 @router.post("/apply")
 async def linkedin_apply(
     payload: ApplyLinkedIn,
+    background: BackgroundTasks,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> dict:
     if not is_eligible_role(payload.role_title):
@@ -163,7 +167,7 @@ async def linkedin_apply(
         emailVerifiedAt=_now(),
         businessName=payload.business_name.strip(),
         companyName=payload.business_name.strip(),
-        city=payload.city.strip(),
+        city=canonical_city(payload.city),
         industry=payload.industry.strip(),
         role=payload.role_title.strip(),
         roleTitle=payload.role_title.strip(),
@@ -176,4 +180,6 @@ async def linkedin_apply(
         await auth_service.users.create(user)
     except DuplicateKeyError as exc:
         raise AppError("Account already exists", 409) from exc
-    return {"status": "pending", "message": "LinkedIn sign-in completed. Membership awaits founder review."}
+    background.add_task(notify_reviewers, user)
+    return {"status": "pending", "imageUploadToken": await issue_image_token(str(user["_id"])),
+            "message": "LinkedIn sign-in completed. Membership awaits founder review."}

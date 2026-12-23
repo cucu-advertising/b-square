@@ -1,3 +1,6 @@
+from html import escape
+from typing import Any
+
 import httpx
 
 from app.core.config import get_settings
@@ -122,3 +125,49 @@ async def send_signup_code_email(*, to_email: str, code: str) -> bool:
         return True
     except httpx.HTTPError:
         return False
+
+
+async def _send(*, to: list[str], subject: str, body: str) -> bool:
+    settings = get_settings()
+    if not settings.resend_api_key or not to:
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                _RESEND_URL,
+                headers={"Authorization": f"Bearer {settings.resend_api_key}"},
+                json={
+                    "from": settings.resend_from_email, "to": to, "subject": subject,
+                    "html": f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#102758">{body}</div>',
+                },
+            )
+            response.raise_for_status()
+        return True
+    except httpx.HTTPError:
+        return False
+
+
+async def send_entry_code_email(*, to_email: str, code: str) -> bool:
+    return await _send(to=[to_email], subject=f"{code} is your B Square code", body=f"""
+      <h2>Your B Square code</h2>
+      <p style="font-size:32px;font-weight:700;letter-spacing:8px;padding:20px;background:#F1F5FC;text-align:center">{code}</p>
+      <p>Enter it in the app to continue. It expires in 10 minutes. Never share it with anyone.</p>
+      <p>If you didn't request this, you can ignore this email.</p>""")
+
+
+async def send_approved_email(*, to_email: str, first_name: str) -> bool:
+    return await _send(to=[to_email], subject="You're in. Welcome to B Square", body=f"""
+      <h2>Welcome, {escape(first_name or "founder")}.</h2>
+      <p>Your B Square membership is approved. Open the app and sign in the same way you
+      applied: with this email address or with LinkedIn.</p>
+      <p>Tip: members with a photo and a company logo are easier to recognise and trust.</p>""")
+
+
+async def notify_reviewers(applicant: dict[str, Any]) -> bool:
+    """Tell admins someone is waiting; slow review loses new members."""
+    admins = [e.strip() for e in get_settings().bsquare_admin_emails.split(",") if e.strip()]
+    details = " · ".join(escape(str(applicant.get(key) or "")) for key in ("roleTitle", "companyName", "city"))
+    return await _send(to=admins, subject="New B Square application", body=f"""
+      <h2>{escape(applicant.get("founderName") or "Someone")} is waiting for review</h2>
+      <p>{details}</p>
+      <p>In the app: Profile &rarr; Review founder applications.</p>""")

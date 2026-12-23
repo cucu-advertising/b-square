@@ -52,7 +52,7 @@ export default function RequestsScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, gap: 12, paddingBottom: 45 }}>
         {connections.map(member => <ScalePressable key={member.id} onPress={() => router.push(`/profile/${member.id}`)}
           style={{ padding: 18, borderRadius: 19, backgroundColor: c.surface, borderWidth: 1, borderColor: c.glassBorder, flexDirection: 'row', alignItems: 'center', gap: 13 }}>
-          <Avatar name={member.name} size={57} />
+          <Avatar name={member.name} photo={member.profilePhoto} size={57} />
           <View style={{ flex: 1 }}>
             <Text style={{ color: c.text, fontFamily: 'Ubuntu_700Bold', fontSize: 17 }}>{member.name}</Text>
             <Text numberOfLines={2} style={{ color: c.textDim, fontFamily: 'Ubuntu_400Regular', fontSize: 12, marginTop: 5 }}>{member.company_name || member.headline || member.city || 'Connected Bsquare member'}</Text>
@@ -71,7 +71,7 @@ export default function RequestsScreen() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, gap: 12, paddingBottom: 36 }}>
         {shown.map(request => <View key={request.request_id} style={{ padding: 17, backgroundColor: c.surface, borderWidth: 1, borderColor: c.glassBorder, borderRadius: 20 }}>
           <View style={{ flexDirection: 'row', gap: 13, alignItems: 'center' }}>
-            <Avatar name={request.name} size={59} />
+            <Avatar name={request.name} photo={request.profilePhoto} size={59} />
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={{ color: c.text, fontFamily: 'Ubuntu_700Bold', fontSize: 17 }}>{request.name}</Text>
               <Text numberOfLines={2} style={{ color: c.textDim, fontFamily: 'Ubuntu_400Regular', fontSize: 12, lineHeight: 19, marginTop: 3 }}>{request.company_name || request.industry || request.city || 'B Square member'}</Text>

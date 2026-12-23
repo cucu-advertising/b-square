@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     bsquare_admin_emails: str = ""
     resend_api_key: str = ""
     resend_from_email: str = "B Square <onboarding@resend.dev>"
+    # Gmail etc. may apply; every application is still reviewed by a person.
+    allow_personal_email_applications: bool = True
+    # Google Events search for the Events tab (https://serpapi.com). Optional.
+    serpapi_api_key: str = ""
+    events_refresh_hours: int = 48
+    events_daily_search_limit: int = 30
     apple_bundle_id: str = "com.cucuadvertising.bsquare"
 
     @property

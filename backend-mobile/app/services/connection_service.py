@@ -65,6 +65,7 @@ class ConnectionService:
         *,
         interests: list[str] | None = None,
         industry: str | None = None,
+        city: str | None = None,
     ) -> list[UserResponse]:
         excluded = set(await self.passes.list_target_ids(user_id))
         excluded.update(await self.connections.list_peer_ids(user_id))
@@ -77,6 +78,7 @@ class ConnectionService:
             exclude_ids=list(excluded),
             interests=interests,
             industry=industry,
+            city=city,
         )
         return [serialize_user(user) for user in users]
 

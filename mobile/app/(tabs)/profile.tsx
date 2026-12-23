@@ -5,7 +5,10 @@ import { ChevronRight, LockKeyhole, LogOut, ShieldCheck, Trash2 } from 'lucide-r
 import { useThemeColors } from '../../lib/theme';
 import { useSession } from '../../lib/session';
 import { api } from '../../lib/api';
-import { Avatar, Eyebrow, VerifiedPill } from '../../components/BrandUI';
+import { Eyebrow, VerifiedPill } from '../../components/BrandUI';
+import { CityPicker } from '../../components/FormUI';
+import { ProfileCoverEditor } from '../../components/ProfileCover';
+import { ProfileImages } from '../../lib/images';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScalePressable } from '../../components/AnimatedUI';
 import { SectionHeading } from '../../components/ScreenStates';
@@ -16,6 +19,9 @@ export default function ProfileScreen() {
   const { user, signOut, updateUser } = useSession();
   const [name, setName] = useState(user?.name || '');
   const [bio, setBio] = useState(user?.bio || '');
+  const [city, setCity] = useState(user?.city || '');
+  const [uploading, setUploading] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
@@ -27,13 +33,21 @@ export default function ProfileScreen() {
       .catch(() => { if (active) setCanReview(false); });
     return () => { active = false; };
   }, [user?.id]);
-  useEffect(() => { setName(user?.name || ''); setBio(user?.bio || ''); }, [user?.id]);
+  useEffect(() => { setName(user?.name || ''); setBio(user?.bio || ''); setCity(user?.city || ''); }, [user?.id]);
+  const saveImages = async (images: ProfileImages) => {
+    if (uploading) return;
+    setUploading(true); setPhotoError('');
+    try { updateUser((await api.uploadMyImages(images)).user); }
+    catch (e) { setPhotoError(e instanceof Error ? e.message : 'Unable to upload the image'); }
+    finally { setUploading(false); }
+  };
   const save = async () => {
     if (saving) return;
     setSaving(true); setError('');
     try {
-      const data = await api.updateMe({ bio, firstName: name.trim().split(/\s+/)[0] || '', lastName: name.trim().split(/\s+/).slice(1).join(' ') });
+      const data = await api.updateMe({ bio, ...(city.trim() ? { city: city.trim() } : {}), firstName: name.trim().split(/\s+/)[0] || '', lastName: name.trim().split(/\s+/).slice(1).join(' ') });
       updateUser(data.user);
+      setCity(data.user.city || '');
       Alert.alert('Saved', 'Your Bsquare profile has been updated.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update profile'); }
     finally { setSaving(false); }
@@ -51,8 +65,10 @@ export default function ProfileScreen() {
 
   return <ScrollView style={{ flex: 1, backgroundColor: c.void }} contentContainerStyle={{ paddingBottom: 55 }} keyboardShouldPersistTaps="handled">
     <SectionHeading title="My profile." subtitle="Your identity in the Bsquare community." />
-    <View style={{ marginHorizontal: 21, backgroundColor: c.surface, borderWidth: 1, borderColor: c.glassBorder, borderRadius: 20, padding: 23, marginBottom: 25, alignItems: 'center' }}>
-      <Avatar name={user?.name || 'B Square'} photo={user?.profilePhoto} size={99} />
+    <View style={{ marginHorizontal: 21, backgroundColor: c.surface, borderWidth: 1, borderColor: c.glassBorder, borderRadius: 20, overflow: 'hidden', paddingBottom: 23, marginBottom: 25, alignItems: 'center' }}>
+      <View style={{ alignSelf: 'stretch' }}><ProfileCoverEditor name={user?.name || 'B Square'} company={user?.company_name} photo={user?.profilePhoto} logo={user?.companyLogo} height={170} onPicked={images => void saveImages(images)} onError={setPhotoError} /></View>
+      {uploading ? <Text style={{ color: c.accent, fontFamily: 'Ubuntu_500Medium', marginTop: 12 }}>Uploading…</Text> : null}
+      {photoError ? <Text style={{ color: '#FFB6B6', textAlign: 'center', marginTop: 12, paddingHorizontal: 20 }}>{photoError}</Text> : null}
       <Text style={{ fontFamily: 'Ubuntu_700Bold', color: c.text, fontSize: 24, marginTop: 17 }}>{user?.name || 'B Square member'}</Text>
       <Text style={{ fontFamily: 'Ubuntu_400Regular', color: c.textDim, fontSize: 13, marginTop: 7, textAlign: 'center' }}>{user?.company_name || user?.industry || 'Your business'}</Text>
       {user?.verification_status === 'approved' ? <View style={{ marginTop: 17 }}><VerifiedPill label="Verified member" /></View> : null}
@@ -64,6 +80,7 @@ export default function ProfileScreen() {
       <Text style={{ color: c.textDim, fontFamily: 'Ubuntu_500Medium', marginTop: 17, marginBottom: 8 }}>About your business</Text>
       <TextInput accessibilityLabel="About your business" value={bio} onChangeText={setBio} multiline maxLength={1500} placeholder="Introduce your business" placeholderTextColor={c.textFaint} style={[fieldStyle, { minHeight: 126, textAlignVertical: 'top' }]} />
       <Text style={{ color: c.textFaint, fontFamily: 'Ubuntu_400Regular', fontSize: 12, marginTop: 11, marginBottom: 21 }}>Be specific about what you do and who you want to meet.</Text>
+      <CityPicker key={user?.id} value={city} onChange={setCity} />
       {error ? <Text style={{ color: '#FFB6B6', marginBottom: 12 }}>{error}</Text> : null}
       <PrimaryButton label={saving ? 'Saving...' : 'Save changes'} disabled={saving || !name.trim()} onPress={save} />
       <View style={{ height: 1, backgroundColor: c.glassBorder, marginVertical: 30 }} />

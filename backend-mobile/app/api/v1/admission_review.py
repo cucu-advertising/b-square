@@ -7,13 +7,14 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from bson import ObjectId
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user_id
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.connection import get_db
+from app.services.email_service import send_approved_email
 
 router = APIRouter(prefix="/admin/admission", tags=["admin"])
 
@@ -54,7 +55,7 @@ async def pending_members(user_id: Annotated[str, Depends(get_current_user_id)])
 
 
 @router.post("/{member_id}/approve")
-async def approve_member(member_id: str, payload: Decision, user_id: Annotated[str, Depends(get_current_user_id)]) -> dict:
+async def approve_member(member_id: str, payload: Decision, background: BackgroundTasks, user_id: Annotated[str, Depends(get_current_user_id)]) -> dict:
     await _admin_id(user_id)
     if not ObjectId.is_valid(member_id):
         raise AppError("Invalid member ID", 422)
@@ -68,6 +69,9 @@ async def approve_member(member_id: str, payload: Decision, user_id: Annotated[s
     )
     if result.modified_count != 1:
         raise AppError("Application unavailable or already reviewed", 409)
+    member = await get_db().users.find_one({"_id": ObjectId(member_id)}, {"email": 1, "firstName": 1})
+    if member:
+        background.add_task(send_approved_email, to_email=member["email"], first_name=member.get("firstName", ""))
     return {"status": "approved"}
 
 

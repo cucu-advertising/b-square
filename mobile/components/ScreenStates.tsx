@@ -3,11 +3,11 @@ import { useThemeColors } from '../lib/theme';
 import { Eyebrow } from './BrandUI';
 import { ScalePressable } from './AnimatedUI';
 
-export function LoadingState() {
+export function LoadingState({ message = 'Finding your circle...' }: { message?: string }) {
   const c = useThemeColors();
   return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 26 }}>
     <ActivityIndicator size="large" color={c.accent} />
-    <Text style={{ color: c.textDim, fontFamily: 'Ubuntu_400Regular', marginTop: 19 }}>Finding your circle...</Text>
+    <Text style={{ color: c.textDim, fontFamily: 'Ubuntu_400Regular', marginTop: 19 }}>{message}</Text>
   </View>;
 }
 export function MessageState({ message, retry }: { message: string; retry?: () => void }) {

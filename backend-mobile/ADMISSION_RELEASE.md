@@ -16,6 +16,17 @@ Basic LinkedIn OpenID Connect does not expose reliable founder/employment data.
 Partner-only LinkedIn APIs would require product access. Do NOT automatically approve
 users from user-supplied founder titles, profile URLs, email domains or OIDC alone.
 
+**C. One email door (current app):** `/api/v1/auth/email/start` sends a code to any
+address; `/api/v1/auth/email/verify` then returns `signed_in`, `pending` or `new`
+(with a signup ticket for `/register-verified`). Personal addresses may apply while
+`ALLOW_PERSONAL_EMAIL_APPLICATIONS=true`; they are stored as `personal_email` and
+flagged to reviewers. Review is still required for everyone. Submitting returns an
+`imageUploadToken` that can only set the photo and logo of that pending application.
+Approval emails the member; each new application emails `BSQUARE_ADMIN_EMAILS`.
+
+**Deploy the backend before releasing an app build that uses path C.** Older app
+builds keep working. `UPLOAD_DIR` must be a persistent disk, or photos are lost.
+
 ## Required backend configuration (server only)
 
 - `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` from a LinkedIn developer application

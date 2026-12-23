@@ -35,7 +35,15 @@
       "expo-splash-screen",
       "expo-status-bar",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a profile photo and company logo to show other B Square members.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "owner": "cucuadvertising",
     "extra": {

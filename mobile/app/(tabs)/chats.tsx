@@ -31,7 +31,7 @@ export default function ChatsScreen() {
       </View> :
       <ScrollView contentContainerStyle={{ paddingHorizontal: 21, paddingBottom: 40 }}>
         {chats.map(chat => <ScalePressable key={chat.other_id} accessibilityRole="button" onPress={() => router.push(`/chat/${chat.other_id}`)} style={{ flexDirection: 'row', gap: 14, alignItems: 'center', paddingVertical: 18, borderBottomWidth: 1, borderBottomColor: c.glassBorder }}>
-          <Avatar name={chat.other_name} size={55} />
+          <Avatar name={chat.other_name} photo={chat.photo} size={55} />
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <Text numberOfLines={1} style={{ flex: 1, fontFamily: 'Ubuntu_700Bold', color: c.text, fontSize: 16 }}>{chat.other_name}</Text>

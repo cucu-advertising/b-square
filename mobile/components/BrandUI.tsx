@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Image, Text, View } from 'react-native';
 import { ShieldCheck } from 'lucide-react-native';
+import { imageUrl } from '../lib/api';
 import { useThemeColors } from '../lib/theme';
 
 const brandMarkImage = require('../assets/brand-mark.png');
@@ -22,7 +23,7 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 export function Avatar({ name, size = 64, photo }: { name: string; size?: number; photo?: string | null }) {
   const c = useThemeColors();
   const initials = (name || 'B Square').trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() || '').join('');
-  const picture = typeof photo === 'string' && /^https:\/\//i.test(photo) ? photo : null;
+  const picture = imageUrl(photo);
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#4D79CF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
     {picture ? <Image source={{ uri: picture }} style={{ width: size, height: size }} resizeMode="cover" /> : <Text style={{ color: c.text, fontFamily: 'Ubuntu_700Bold', fontSize: size * 0.31 }}>{initials}</Text>}
   </View>;
