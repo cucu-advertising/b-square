@@ -1,11 +1,36 @@
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 
 from app.api.deps import get_connection_service, get_current_user_id
+from app.db.connection import get_db
 from app.services.connection_service import ConnectionService
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+class PushToken(BaseModel):
+    token: str = Field(pattern=r"^Expo(nent)?PushToken\[[\w-]{1,200}\]$")
+
+
+@router.put("/push-token")
+async def save_push_token(
+    payload: PushToken, user_id: Annotated[str, Depends(get_current_user_id)]
+) -> dict[str, str]:
+    # Keyed by phone: signing in as someone else moves the phone to that member.
+    await get_db().push_tokens.update_one(
+        {"_id": payload.token}, {"$set": {"userId": user_id, "updatedAt": datetime.utcnow()}}, upsert=True)
+    return {"message": "Notifications on"}
+
+
+@router.delete("/push-token")
+async def remove_push_token(
+    payload: PushToken, user_id: Annotated[str, Depends(get_current_user_id)]
+) -> dict[str, str]:
+    await get_db().push_tokens.delete_one({"_id": payload.token, "userId": user_id})
+    return {"message": "Notifications off"}
 
 
 @router.get("")

@@ -2,7 +2,7 @@ import secrets
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from pymongo.errors import DuplicateKeyError
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.security import hash_password
 from app.models.user import new_user_document
-from app.services.admission import is_work_email
+from app.services.admission import can_apply_with
 from app.schemas.auth import (
     AppleExchangeRequest,
     DeleteAccountRequest,
@@ -27,7 +27,10 @@ from app.schemas.auth import (
 from app.services import apple_oauth, linkedin_oauth
 from app.services.auth_service import AuthService
 from app.db.connection import get_db
+from app.api.v1.application_images import issue_image_token
 from app.api.v1.signup_email import digest as signup_digest
+from app.core.cities import canonical_city
+from app.services.email_service import notify_reviewers
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -67,7 +70,7 @@ class LegacyVerifiedRegisterRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def require_company_email(cls, value: str) -> str:
-        if not is_work_email(str(value)):
+        if not can_apply_with(str(value)):
             raise ValueError("A company email is required")
         return value
 
@@ -82,6 +85,7 @@ class LegacyVerifiedRegisterRequest(BaseModel):
 @router.post("/register-verified")
 async def register_verified(
     payload: VerifiedRegisterRequest | LegacyVerifiedRegisterRequest,
+    background: BackgroundTasks,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> dict:
     """Require one-use email verification; do not grant access pre-approval."""
@@ -106,7 +110,7 @@ async def register_verified(
             email=email, passwordHash=hash_password(payload.password),
             businessName=payload.business_name.strip(),
             companyName=payload.business_name.strip(),
-            city=payload.city.strip(), industry=payload.industry.strip(),
+            city=canonical_city(payload.city), industry=payload.industry.strip(),
             linkedinUrl=payload.linkedin_url.strip(),
             verificationType="legacy_email_otp",
             verificationStatus="pending", membershipStatus="pending",
@@ -120,7 +124,10 @@ async def register_verified(
             raise AppError("An account with this email already exists", 409) from exc
     else:
         await auth_service.register(RegisterRequest.model_validate(payload.model_dump(by_alias=True)))
-    return {"status": "pending", "message": "Email verified. Founder eligibility is awaiting review."}
+    applicant = await auth_service.users.find_by_email(email)
+    background.add_task(notify_reviewers, applicant)
+    return {"status": "pending", "imageUploadToken": await issue_image_token(str(applicant["_id"])),
+            "message": "Email verified. Founder eligibility is awaiting review."}
 
 
 @router.post("/login")

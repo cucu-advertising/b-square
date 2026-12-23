@@ -3,12 +3,12 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
-from app.services.admission import is_eligible_role, is_work_email
+from app.core.cities import canonical_city
+from app.services.admission import can_apply_with, is_eligible_role
 
 from app.core.constants import (
     BUSINESS_GOALS,
     BUSINESS_INTERESTS,
-    CITIES,
     COMPANY_SIZES,
     CONNECT_WITH_OPTIONS,
     INDUSTRIES,
@@ -22,7 +22,8 @@ class RegisterRequest(BaseModel):
     last_name: str = Field(default="", alias="lastName")
     name: str | None = None
     email: EmailStr
-    password: str = Field(min_length=8)
+    # Optional: members can always sign in with an email code instead.
+    password: str | None = Field(default=None, min_length=8, max_length=128)
     business_name: str = Field(alias="businessName")
     industry: str = ""
     city: str
@@ -70,7 +71,7 @@ class RegisterRequest(BaseModel):
             if not self.linkedin_url or "linkedin.com/in/" not in self.linkedin_url.lower():
                 raise ValueError("Must be a valid LinkedIn profile URL")
         elif self.verification_type == "work_email":
-            if not is_work_email(str(self.email)):
+            if not can_apply_with(str(self.email)):
                 raise ValueError("Use your company email, not a personal email provider")
         elif self.verification_type == "succession":
             if not self.succession_doc_note or not self.succession_doc_note.strip():
@@ -203,9 +204,9 @@ class ProfileUpdateRequest(BaseModel):
     @field_validator("city")
     @classmethod
     def validate_city(cls, value: str) -> str:
-        if value and value not in CITIES:
+        if len(value) > 120:
             raise ValueError("Invalid city")
-        return value
+        return canonical_city(value)
 
     @field_validator("industry")
     @classmethod

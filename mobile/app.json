@@ -2,7 +2,7 @@
   "expo": {
     "name": "B Square",
     "slug": "b-square",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "bsquare",
@@ -35,7 +35,22 @@
       "expo-splash-screen",
       "expo-status-bar",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#0B2980"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a profile photo and company logo to show other B Square members.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ],
     "owner": "cucuadvertising",
     "extra": {

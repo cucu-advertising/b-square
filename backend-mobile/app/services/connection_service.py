@@ -65,6 +65,7 @@ class ConnectionService:
         *,
         interests: list[str] | None = None,
         industry: str | None = None,
+        city: str | None = None,
     ) -> list[UserResponse]:
         excluded = set(await self.passes.list_target_ids(user_id))
         excluded.update(await self.connections.list_peer_ids(user_id))
@@ -77,6 +78,7 @@ class ConnectionService:
             exclude_ids=list(excluded),
             interests=interests,
             industry=industry,
+            city=city,
         )
         return [serialize_user(user) for user in users]
 
@@ -134,6 +136,10 @@ class ConnectionService:
         if not sender:
             raise AppError("User not found", 404)
 
+        # Same answer as a missing member, so nobody learns they were blocked.
+        if from_user_id in (target.get("blockedUserIds") or []) or to_user_id in (sender.get("blockedUserIds") or []):
+            raise AppError("User not found", 404)
+
         if await self.connections.exists(from_user_id, to_user_id):
             raise AppError("You are already connected with this user", 409)
 
@@ -175,6 +181,7 @@ class ConnectionService:
             "status": "pending",
             "requestId": request_id,
             "message": "Connection request sent successfully",
+            "notice": f"{sender_name} wants to connect",
         }
 
     async def accept_request(self, user_id: str, request_id: str) -> dict[str, Any]:

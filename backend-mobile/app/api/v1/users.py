@@ -46,12 +46,13 @@ async def discover_users(
     connection_service: Annotated[ConnectionService, Depends(get_connection_service)],
     interests: Annotated[str | None, Query()] = None,
     industry: Annotated[str | None, Query()] = None,
+    city: Annotated[str | None, Query(max_length=120)] = None,
 ) -> list[dict]:
     interest_list = (
         [i.strip() for i in interests.split(",") if i.strip()] if interests else None
     )
     users = await connection_service.discover_users(
-        user_id, interests=interest_list, industry=industry
+        user_id, interests=interest_list, industry=industry, city=city
     )
     return [_public_user_dict(user) for user in users]
 

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { imagesFormData, ProfileImages } from './images';
 
 export type Member = {
   id: string;
@@ -13,6 +14,7 @@ export type Member = {
   verification_status?: string;
   membership_status?: string;
   profilePhoto?: string | null;
+  companyLogo?: string | null;
   connection_status?: string;
   request_id?: string | null;
   role_title?: string | null;
@@ -21,7 +23,13 @@ export type Member = {
   verification_type?: string | null;
 };
 export type RequestItem = Member & { request_id: string };
-export type Conversation = { other_id: string; other_name: string; other_industry?: string; last_message?: string; last_message_at?: string; unread_count?: number };
+export type Conversation = { other_id: string; other_name: string; other_industry?: string; last_message?: string; last_message_at?: string; unread_count?: number; photo?: string | null };
+export type BusinessEvent = { id: string; title: string; description?: string; startDate: string; endDate: string; whenText?: string; city: string; venue?: string; address?: string; url: string; imageUrl?: string | null };
+export type EmailEntry =
+  | { status: 'signed_in'; accessToken: string; refreshToken: string; user: Member }
+  | { status: 'new'; verificationToken: string }
+  | { status: 'pending' };
+type Applied = { status: string; message: string; imageUploadToken?: string };
 export type AdmissionApplicant = {
   id: string;
   firstName?: string;
@@ -39,14 +47,15 @@ export type ChatMessage = { id: string; sender_id: string; receiver_id: string; 
 const TOKEN_KEY = 'bsquare_access_token';
 const REFRESH_KEY = 'bsquare_refresh_token';
 const baseURL = (process.env.EXPO_PUBLIC_BSQUARE_API_URL || '').replace(/\/+$/, '');
+const DEFAULT_HEADLINE = "I'm a Member of BSquare";
 function normalizeMember(value: any): Member {
-  return { ...value, name: value.name || [value.firstName, value.lastName].filter(Boolean).join(' '), company_name: value.companyName || value.businessName || value.company_name || null, verification_status: value.verificationStatus || value.verification_status, membership_status: value.membershipStatus || value.membership_status, verification_type: value.verificationType || value.verification_type };
+  return { ...value, role_title: value.role_title || value.role || null, headline: value.headline === DEFAULT_HEADLINE ? null : value.headline, name: value.name || [value.firstName, value.lastName].filter(Boolean).join(' '), company_name: value.companyName || value.businessName || value.company_name || null, verification_status: value.verificationStatus || value.verification_status, membership_status: value.membershipStatus || value.membership_status, verification_type: value.verificationType || value.verification_type };
 }
 function normalizeRequest(value: any): RequestItem {
   return { ...normalizeMember(value.user || {}), request_id: value.id, status: value.status } as RequestItem;
 }
 function normalizeConversation(value: any): Conversation {
-  return { other_id: value.peerUserId, other_name: value.peerName, other_industry: value.peerCompanyName, last_message: value.lastMessage, last_message_at: value.lastMessageAt, unread_count: value.unreadCount };
+  return { other_id: value.peerUserId, other_name: value.peerName, other_industry: value.peerCompanyName, last_message: value.lastMessage, last_message_at: value.lastMessageAt, unread_count: value.unreadCount, photo: value.peerProfilePhoto };
 }
 function normalizeMessage(value: any): ChatMessage {
   return { ...value, sender_id: value.senderId, receiver_id: value.receiverId, created_at: value.createdAt };
@@ -57,6 +66,12 @@ let webRefresh: string | null = null;
 
 export function isConfigured() { return /^https?:\/\//.test(baseURL); }
 export function getApiURL() { return baseURL; }
+/** Uploads are stored as /uploads/... on the API; LinkedIn photos are full URLs. */
+export function imageUrl(value?: string | null) {
+  if (!value) return null;
+  if (value.startsWith('/uploads/')) return baseURL + value;
+  return /^(https:|file:|blob:|data:image\/)/i.test(value) ? value : null;
+}
 async function readKey(key: string) {
   if (Platform.OS === 'web') return key === TOKEN_KEY ? webAccess : webRefresh;
   return SecureStore.getItemAsync(key);
@@ -82,27 +97,47 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message); this.name = 'ApiError'; }
 }
 
+// Refresh tokens work once. Requests that expire together must share one refresh,
+// or the second one fails and signs the member out.
+let refreshing: Promise<string | null> | null = null;
+function refreshSession() {
+  refreshing ??= (async () => {
+    const refreshToken = await readKey(REFRESH_KEY);
+    if (!refreshToken) return null;
+    try {
+      const updated = await request<{ accessToken: string; refreshToken: string }>('/auth/refresh', { method: 'POST', body: { refreshToken }, token: null, retry: false });
+      await storeSession(updated.accessToken, updated.refreshToken);
+      return updated.accessToken;
+    } catch (e) {
+      // A bad connection is not a reason to sign anyone out.
+      if (!isRejected(e)) throw e;
+      await clearSession();
+      return null;
+    }
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
+/** The server refused this session, as opposed to being unreachable. */
+export function isRejected(e: unknown) { return e instanceof ApiError && [401, 403, 404].includes(e.status); }
+
 async function request<T>(path: string, options: { method?: string; body?: unknown; token?: string | null; retry?: boolean } = {}): Promise<T> {
   if (!isConfigured()) throw new ApiError(0, 'The B Square API has not been configured. Set EXPO_PUBLIC_BSQUARE_API_URL.');
   const token = options.token !== undefined ? options.token : await getAccessToken();
+  const isForm = options.body instanceof FormData;
   let res: Response;
   try {
     res = await fetch(`${baseURL}/api/v1${path}`, {
       method: options.method || 'GET',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      headers: { ...(isForm ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(options.body !== undefined ? { body: isForm ? options.body as FormData : JSON.stringify(options.body) } : {}),
     });
   } catch { throw new ApiError(0, 'Cannot reach B Square. Check your internet connection and API address.'); }
   const data: any = await res.json().catch(() => ({}));
   if (res.status === 401 && options.retry !== false && path !== '/auth/refresh' && path !== '/auth/login') {
-    const refreshToken = await readKey(REFRESH_KEY);
-    if (refreshToken) {
-      try {
-        const updated = await request<{ accessToken: string; refreshToken: string }>('/auth/refresh', { method: 'POST', body: { refreshToken }, token: null, retry: false });
-        await storeSession(updated.accessToken, updated.refreshToken);
-        return request<T>(path, { ...options, token: updated.accessToken, retry: false });
-      } catch { await clearSession(); }
-    }
+    // Another request may have refreshed while this one was in flight.
+    const current = await getAccessToken();
+    const fresh = current && current !== token ? current : await refreshSession();
+    if (fresh) return request<T>(path, { ...options, token: fresh, retry: false });
   }
   if (!res.ok) {
     // A 404 from an older backend commonly means the new LinkedIn route
@@ -125,20 +160,22 @@ export const api = {
   decideAdmission: (id: string, decision: 'approve' | 'reject', evidenceNote: string) => request<{ status: string }>(`/admin/admission/${encodeURIComponent(id)}/${decision}`, { method: 'POST', body: { evidenceNote }, retry: false }),
   startLinkedIn: (platform: 'app' | 'web') => request<{url: string}>(`/auth/linkedin/start?platform=${platform}`, {token: null, retry: false}),
   completeLinkedIn: (ticket: string) => request<any>('/auth/linkedin/complete', {method: 'POST', body: {ticket}, token: null, retry: false}),
-  applyLinkedIn: (fields: Record<string, unknown>) => request<{status: string; message: string}>('/auth/linkedin/apply', {method: 'POST', body: fields, token: null, retry: false}),
+  applyLinkedIn: (fields: Record<string, unknown>) => request<Applied>('/auth/linkedin/apply', {method: 'POST', body: fields, token: null, retry: false}),
   register: (data: Record<string, unknown>) => request<{ message: string }>('/auth/register', { method: 'POST', body: data, token: null }),
-  requestSignupCode: (email: string) => request<{ message: string }>('/auth/signup-email/request', { method: 'POST', body: { email: email.trim().toLowerCase() }, token: null, retry: false }),
-  verifySignupCode: (email: string, code: string) => request<{ verificationToken: string }>('/auth/signup-email/verify', { method: 'POST', body: { email: email.trim().toLowerCase(), code }, token: null, retry: false }),
-  registerVerified: (data: Record<string, unknown>) => request<{ message: string }>('/auth/register-verified', { method: 'POST', body: data, token: null, retry: false }),
-  requestEmailCode: (email: string) => request<{ message: string }>('/auth/email-code/request', { method: 'POST', body: { email: email.trim().toLowerCase() }, token: null, retry: false }),
-  verifyEmailCode: async (email: string, code: string) => {
-    const r = await request<{ accessToken: string; refreshToken: string; user: Member }>('/auth/email-code/verify', { method: 'POST', body: { email: email.trim().toLowerCase(), code }, token: null, retry: false });
-    return { ...r, user: normalizeMember(r.user) };
+  savePushToken: (token: string) => request('/notifications/push-token', { method: 'PUT', body: { token } }),
+  removePushToken: (token: string) => request('/notifications/push-token', { method: 'DELETE', body: { token }, retry: false }),
+  startEmail: (email: string) => request<{ message: string }>('/auth/email/start', { method: 'POST', body: { email }, token: null, retry: false }),
+  verifyEmail: async (email: string, code: string): Promise<EmailEntry> => {
+    const r = await request<EmailEntry>('/auth/email/verify', { method: 'POST', body: { email, code }, token: null, retry: false });
+    return r.status === 'signed_in' ? { ...r, user: normalizeMember(r.user) } : r;
   },
+  uploadApplicationImages: (uploadToken: string, images: ProfileImages) => request('/auth/application/images', { method: 'POST', body: imagesFormData(images, { uploadToken }), token: null, retry: false }),
+  uploadMyImages: async (images: ProfileImages) => ({ user: normalizeMember(await request<Member>('/users/me/images', { method: 'POST', body: imagesFormData(images) })) }),
+  registerVerified: (data: Record<string, unknown>) => request<Applied>('/auth/register-verified', { method: 'POST', body: data, token: null, retry: false }),
   forgotPassword: (email: string) => request<{ message: string }>('/auth/forgot-password', { method: 'POST', body: { email: email.trim().toLowerCase() }, token: null, retry: false }),
   me: async () => ({ user: normalizeMember(await request<Member>('/auth/me')) }),
   updateMe: async (fields: Record<string, unknown>) => ({ user: normalizeMember(await request<Member>('/users/me/profile', { method: 'PATCH', body: fields })) }),
-  nearby: async () => ({ users: (await request<Member[]>('/users/discover')).map(normalizeMember) }),
+  nearby: async (city?: string) => ({ users: (await request<Member[]>(`/users/discover${city ? `?city=${encodeURIComponent(city)}` : ''}`)).map(normalizeMember) }),
   member: async (id: string) => ({ user: normalizeMember(await request<Member>(`/users/${encodeURIComponent(id)}`)) }),
   connect: (id: string) => request(`/connections/request/${encodeURIComponent(id)}`, { method: 'POST' }),
   connections: async () => ({ users: (await request<Member[]>('/connections')).map(v => normalizeMember({ ...v, city: v.city || (v as any).location, headline: v.headline || (v as any).roleCompany })) }),
@@ -154,7 +191,8 @@ export const api = {
   blocks: () => request<{ blocked: Member[] }>('/safety/blocks'),
   report: (id: string, reason: string, details?: string) => request(`/users/${encodeURIComponent(id)}/report`, { method: 'POST', body: { reason } }),
   deleteAccount: (password?: string) => request('/auth/me', { method: 'DELETE', body: { password: password || null } }),
-  events: () => request<{ events: any[] }>('/events'),
-  postEvent: (fields: { title: string; event_date: string; description?: string; location?: string; event_type?: string }) => request('/events', { method: 'POST', body: fields }),
+  events: (city: string) => request<{ city: string; events: BusinessEvent[] }>(`/events?city=${encodeURIComponent(city)}`),
+  addEvent: (event: { title: string; city: string; startDate: string; whenText: string; venue: string; url: string }) => request('/events', { method: 'POST', body: event }),
+  removeEvent: (id: string) => request(`/events/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   logout: async () => { const refreshToken = await readKey(REFRESH_KEY); if (refreshToken) await request('/auth/logout', { method: 'POST', body: { refreshToken } }).catch(() => {}); await clearSession(); },
 };

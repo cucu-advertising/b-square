@@ -4,6 +4,8 @@ from typing import Any
 from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.core.cities import city_query
+
 
 class UserRepository:
     def __init__(self, db: AsyncIOMotorDatabase):
@@ -36,6 +38,7 @@ class UserRepository:
         exclude_ids: list[str] | None = None,
         interests: list[str] | None = None,
         industry: str | None = None,
+        city: str | None = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
         excluded: list[ObjectId] = []
@@ -61,6 +64,8 @@ class UserRepository:
             query["businessInterests"] = {"$in": interests}
         if industry:
             query["industry"] = industry
+        if city:
+            query["city"] = city_query(city)
 
         cursor = (
             self.collection.find(query)

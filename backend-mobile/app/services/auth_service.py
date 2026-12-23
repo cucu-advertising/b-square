@@ -12,10 +12,12 @@ from app.core.security import (
     verify_password,
 )
 from app.models.user import new_user_document
-from app.services.admission import is_eligible_role, is_work_email
+from app.core.cities import canonical_city
+from app.services.admission import can_apply_with, is_eligible_role, is_work_email
 from app.repositories.refresh_token_repository import RefreshTokenRepository
 from app.repositories.user_repository import UserRepository
 from app.services import email_service
+from app.services.upload_service import delete_image
 from app.schemas.auth import (
     LoginRequest,
     OnboardingRequest,
@@ -75,6 +77,8 @@ class AuthService:
         self.refresh_tokens = refresh_tokens
 
     async def _issue_tokens(self, user: dict[str, Any]) -> TokenResponse:
+        if "pending" in (user.get("membershipStatus"), user.get("verificationStatus")):
+            raise AppError("Your application is still being reviewed. We'll email you as soon as you're approved.", 403)
         if user.get("membershipStatus") in ("pending", "rejected", "suspended") or user.get("verificationStatus") in ("pending", "rejected", "suspended"):
             raise AppError("Membership must be approved before sign-in", 403)
         if user.get("isActive") is False or user.get("isBlocked") is True:
@@ -89,9 +93,13 @@ class AuthService:
         # Registration is an application, never an active membership.
         if not is_eligible_role(payload.role_title):
             raise AppError("Founder or business-owner role required", 422)
-        if payload.verification_type == "work_email" and not is_work_email(str(payload.email)):
+        if payload.verification_type == "work_email" and not can_apply_with(str(payload.email)):
             raise AppError("A verified company email is required", 422)
         email = payload.email.lower()
+        # Recorded from the address itself so reviewers see what was really verified.
+        verification_type = payload.verification_type
+        if verification_type == "work_email" and not is_work_email(email):
+            verification_type = "personal_email"
         existing = await self.users.find_by_email(email)
         if existing:
             raise AppError("An account with this email already exists", 409)
@@ -110,12 +118,12 @@ class AuthService:
             firstName=first_name,
             lastName=last_name,
             email=email,
-            passwordHash=hash_password(payload.password),
+            passwordHash=hash_password(payload.password) if payload.password else "",
             businessName=payload.business_name.strip(),
             industry=payload.industry,
-            city=payload.city,
+            city=canonical_city(payload.city),
             bio=payload.bio.strip(),
-            verificationType=payload.verification_type,
+            verificationType=verification_type,
             dinNumber=payload.din_number.strip() if payload.verification_type == "din" else None,
             dinDirectorName=payload.din_director_name.strip()
             if payload.verification_type == "din"
@@ -294,9 +302,23 @@ class AuthService:
             {"$or": [{"profileUserId": user_id}, {"viewerUserId": user_id}]}
         )
         await db.refresh_tokens.delete_many({"user_id": user_id})
+        await db.push_tokens.delete_many({"userId": user_id})
         # Remove this user from anyone else's block list too.
         await db.users.update_many({}, {"$pull": {"blockedUserIds": user_id}})
         await self.users.collection.delete_one({"_id": user["_id"]})
+        for path in (user.get("profilePhoto"), user.get("companyLogo"), *(user.get("businessGallery") or [])):
+            await self._discard_image(path)
+
+    async def _discard_image(self, path: str | None) -> None:
+        """Delete an upload nobody uses any more.
+
+        Onboarding accepts image paths from the client, so a path on this
+        profile may belong to another member. Never delete one still in use.
+        """
+        if path and not await self.users.collection.find_one(
+            {"$or": [{"profilePhoto": path}, {"companyLogo": path}, {"businessGallery": path}]}, {"_id": 1}
+        ):
+            delete_image(path)
 
     async def login(self, payload: LoginRequest) -> tuple[UserResponse, TokenResponse]:
         user = await self.users.find_by_email(payload.email.lower())
@@ -474,4 +496,7 @@ class AuthService:
             return serialize_user(user)
 
         updated = await self.users.update(user_id, updates)
+        for field in ("profilePhoto", "companyLogo"):
+            if field in updates and user.get(field) != updates[field]:
+                await self._discard_image(user.get(field))
         return serialize_user(updated or user)

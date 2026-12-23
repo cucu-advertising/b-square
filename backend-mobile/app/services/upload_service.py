@@ -77,3 +77,13 @@ async def save_image(file: UploadFile, subfolder: str) -> str:
     destination.write_bytes(content)
 
     return f"/uploads/{subfolder}/{filename}"
+
+
+def delete_image(path: str | None) -> None:
+    """Remove a stored upload. External URLs (LinkedIn photos) are ignored."""
+    if not path or not path.startswith("/uploads/"):
+        return
+    root = Path(get_settings().upload_dir).resolve()
+    target = (root / path.removeprefix("/uploads/")).resolve()
+    if target.is_relative_to(root):
+        target.unlink(missing_ok=True)
