@@ -8,8 +8,9 @@ import { useSession } from '../../lib/session';
 import { api } from '../../lib/api';
 import { unregisterPush } from '../../lib/push';
 import { Eyebrow, VerifiedPill } from '../../components/BrandUI';
-import { CityPicker } from '../../components/FormUI';
+import { ChipGroup, CityPicker, Field } from '../../components/FormUI';
 import { ProfileCoverEditor } from '../../components/ProfileCover';
+import { INDUSTRIES } from '../../lib/industries';
 import { ProfileImages } from '../../lib/images';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { ScalePressable } from '../../components/AnimatedUI';
@@ -22,6 +23,7 @@ export default function ProfileScreen() {
   const [name, setName] = useState(user?.name || '');
   const [bio, setBio] = useState(user?.bio || '');
   const [city, setCity] = useState(user?.city || '');
+  const [industry, setIndustry] = useState(user?.industry || '');
   const [uploading, setUploading] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -35,7 +37,7 @@ export default function ProfileScreen() {
       .catch(() => { if (active) setCanReview(false); });
     return () => { active = false; };
   }, [user?.id]);
-  useEffect(() => { setName(user?.name || ''); setBio(user?.bio || ''); setCity(user?.city || ''); }, [user?.id]);
+  useEffect(() => { setName(user?.name || ''); setBio(user?.bio || ''); setCity(user?.city || ''); setIndustry(user?.industry || ''); }, [user?.id]);
   const saveImages = async (images: ProfileImages) => {
     if (uploading) return;
     setUploading(true); setPhotoError('');
@@ -47,7 +49,7 @@ export default function ProfileScreen() {
     if (saving) return;
     setSaving(true); setError('');
     try {
-      const data = await api.updateMe({ bio, ...(city.trim() ? { city: city.trim() } : {}), firstName: name.trim().split(/\s+/)[0] || '', lastName: name.trim().split(/\s+/).slice(1).join(' ') });
+      const data = await api.updateMe({ bio, ...(city.trim() ? { city: city.trim() } : {}), ...(industry ? { industry } : {}), firstName: name.trim().split(/\s+/)[0] || '', lastName: name.trim().split(/\s+/).slice(1).join(' ') });
       updateUser(data.user);
       setCity(data.user.city || '');
       Alert.alert('Saved', 'Your Bsquare profile has been updated.');
@@ -82,6 +84,7 @@ export default function ProfileScreen() {
       <Text style={{ color: c.textDim, fontFamily: 'Ubuntu_500Medium', marginTop: 17, marginBottom: 8 }}>About your business</Text>
       <TextInput accessibilityLabel="About your business" value={bio} onChangeText={setBio} multiline maxLength={1500} placeholder="Introduce your business" placeholderTextColor={c.textFaint} style={[fieldStyle, { minHeight: 126, textAlignVertical: 'top' }]} />
       <Text style={{ color: c.textFaint, fontFamily: 'Ubuntu_400Regular', fontSize: 12, marginTop: 11, marginBottom: 21 }}>Be specific about what you do and who you want to meet.</Text>
+      <ChipGroup label="Industry" options={INDUSTRIES} value={industry} onChange={setIndustry} />
       <CityPicker key={user?.id} value={city} onChange={setCity} />
       {error ? <Text style={{ color: '#FFB6B6', marginBottom: 12 }}>{error}</Text> : null}
       <PrimaryButton label={saving ? 'Saving...' : 'Save changes'} disabled={saving || !name.trim()} onPress={save} />
@@ -110,7 +113,7 @@ export default function ProfileScreen() {
       <View style={{ height: 1, backgroundColor: c.glassBorder, marginVertical: 23 }} />
       <Eyebrow>DELETE ACCOUNT</Eyebrow>
       <Text style={{ color: c.textDim, fontFamily: 'Ubuntu_400Regular', fontSize: 13, lineHeight: 21, marginTop: 13, marginBottom: 14 }}>Account deletion is permanent. Enter your password if one is set, then confirm deletion.</Text>
-      <TextInput accessibilityLabel="Password for account deletion" secureTextEntry autoCapitalize="none" value={deletePassword} onChangeText={setDeletePassword} placeholder="Current password (if applicable)" placeholderTextColor={c.textFaint} style={fieldStyle} />
+      <Field label="Current password (if you have one)" secureTextEntry autoCapitalize="none" value={deletePassword} onChangeText={setDeletePassword} />
       <ScalePressable accessibilityRole="button" onPress={deleteAccount} style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 19 }}>
         <Trash2 color="#FFB6B6" size={17} />
         <Text style={{ fontFamily: 'Ubuntu_700Bold', color: '#FFB6B6' }}>Delete my account permanently</Text>

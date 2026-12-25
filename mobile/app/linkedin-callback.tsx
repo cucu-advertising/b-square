@@ -1,14 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { api, ApiError, storeSession } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useThemeColors } from '../lib/theme';
 import { PrimaryButton } from '../components/PrimaryButton';
 
-// The sign-in sheet and the deep link can both deliver the same ticket
-// (Android); a ticket is single-use, so only handle each one once.
-const handledTickets = new Set<string>();
+// On Android the sign-in sheet and the deep link can both open this screen with
+// the same single-use ticket. They share one request, and whichever screen is
+// showing acts on the answer, so neither is left waiting.
+const checks = new Map<string, Promise<any>>();
+function checkTicket(ticket: string) {
+  let check = checks.get(ticket);
+  if (!check) {
+    check = api.completeLinkedIn(ticket).then(async data => {
+      if (data.status === 'approved') await storeSession(data.accessToken, data.refreshToken);
+      return data;
+    });
+    checks.set(ticket, check);
+    check.catch(() => checks.delete(ticket));
+  }
+  return check;
+}
 
 export default function LinkedInCallback() {
   const c = useThemeColors();
@@ -17,28 +30,29 @@ export default function LinkedInCallback() {
   const hydrate = useSession(s => s.hydrate);
   const [message, setMessage] = useState('');
   const [reviewing, setReviewing] = useState(false);
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (oauthError) { setMessage(oauthError); return; }
     if (!ticket) { setMessage('LinkedIn verification did not return a valid session.'); return; }
-    if (handledTickets.has(ticket)) return;
-    handledTickets.add(ticket);
     let active = true;
     const complete = async () => {
       try {
-        const data = await api.completeLinkedIn(ticket);
+        const data = await checkTicket(ticket);
         if (!active) return;
-        if (data.status === 'approved' && data.accessToken && data.refreshToken) {
-          await storeSession(data.accessToken, data.refreshToken);
+        if (data.status === 'approved') {
           await hydrate();
-          router.replace('/(tabs)/nearby');
+          if (active) router.replace('/(tabs)/nearby');
         } else if (data.status === 'profile_required') {
           router.replace({ pathname: '/linkedin-apply', params: { ticket, name: data.name || '', email: data.email || '' } });
         } else setMessage(data.message || 'LinkedIn verification needs attention.');
-      } catch (e) { if (active) setReviewing(e instanceof ApiError && /being reviewed/i.test(e.message)); if (active) setMessage(e instanceof Error ? e.message : 'LinkedIn verification failed'); }
+      } catch (e) {
+        if (!active) return;
+        setReviewing(e instanceof ApiError && /being reviewed/i.test(e.message));
+        setMessage(e instanceof Error ? e.message : 'LinkedIn verification failed');
+      }
     };
     void complete();
     return () => { active = false; };
-  }, [ticket, oauthError, router, hydrate]);
+  }, [ticket, oauthError, router, hydrate]));
   return <View style={{ flex: 1, justifyContent: 'center', padding: 26, gap: 20, backgroundColor: c.void }}>
     {message ? <>
       <Text style={{ color: c.text, fontFamily: 'Ubuntu_700Bold', fontSize: 30 }}>{reviewing ? 'Almost there.' : "That didn't work."}</Text>

@@ -8,6 +8,7 @@ import secrets
 from typing import Annotated
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr, Field
@@ -69,17 +70,23 @@ async def linkedin_start(platform: str = Query(default="app", pattern="^(app|web
     return {"url": linkedin_oauth.build_authorization_url(state)}
 
 
+def _back_to_app(message: str) -> RedirectResponse:
+    """Without this, the person is stranded on a page of raw JSON in the sign-in sheet."""
+    scheme = get_settings().linkedin_app_redirect_scheme
+    return RedirectResponse(f"{scheme}://linkedin-callback?" + urlencode({"error": message}), status_code=302)
+
+
 @router.get("/callback-v2")
 async def linkedin_callback_v2(code: str = "", state: str = "", error: str = "") -> RedirectResponse:
     settings = get_settings()
     if not state:
-        raise AppError("LinkedIn session expired", 401)
+        return _back_to_app("LinkedIn sign-in expired. Please try again.")
     record = await get_db().linkedin_oauth_states.find_one_and_delete({
         "_id": _key("linkedin-state", state),
         "expiresAt": {"$gt": _now()},
     })
     if record is None:
-        raise AppError("LinkedIn session expired or already used", 401)
+        return _back_to_app("LinkedIn sign-in expired. Please try again.")
     platform = record["platform"]
     destination = (
         settings.linkedin_web_redirect_uri if platform == "web"
@@ -94,6 +101,8 @@ async def linkedin_callback_v2(code: str = "", state: str = "", error: str = "")
         # OIDC alone does not attest a founder title or even always supply email.
         if claims.get("email_verified") is not True or not claims.get("email") or not claims.get("sub"):
             raise AppError("LinkedIn did not confirm an email. Please use verified work email instead.", 403)
+    except httpx.HTTPError:
+        return RedirectResponse(destination + "?" + urlencode({"error": "LinkedIn is not responding. Please try again."}), status_code=302)
     except AppError as exc:
         return RedirectResponse(destination + "?" + urlencode({"error": exc.message}), status_code=302)
     ticket = secrets.token_urlsafe(32)

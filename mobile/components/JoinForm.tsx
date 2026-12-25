@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../lib/api';
+import { INDUSTRIES } from '../lib/industries';
 import { ProfileImages } from '../lib/images';
 import { useThemeColors } from '../lib/theme';
 import { ScalePressable } from './AnimatedUI';
@@ -24,6 +25,7 @@ export function JoinForm({ via, token, email = '', name: knownName = '' }: Props
   const [name, setName] = useState(knownName);
   const [businessName, setBusinessName] = useState('');
   const [roleTitle, setRoleTitle] = useState('Founder');
+  const [industry, setIndustry] = useState('');
   const [city, setCity] = useState('');
   const [images, setImages] = useState<ProfileImages>({});
   const [uploadToken, setUploadToken] = useState('');
@@ -40,7 +42,7 @@ export function JoinForm({ via, token, email = '', name: knownName = '' }: Props
   };
   const submit = () => run(async () => {
     if (missing) { setError(`Please add ${missing}.`); return; }
-    const details = { businessName: businessName.trim(), roleTitle, city: city.trim() };
+    const details = { businessName: businessName.trim(), roleTitle, industry, city: city.trim() };
     const result = via === 'linkedin'
       ? await api.applyLinkedIn({ ...details, ticket: token })
       : await api.registerVerified({ ...details, name: name.trim(), email, verificationToken: token, verificationType: 'work_email' });
@@ -50,7 +52,7 @@ export function JoinForm({ via, token, email = '', name: knownName = '' }: Props
   const upload = () => run(async () => { await api.uploadApplicationImages(uploadToken, images); setStep('done'); });
 
   const copy = {
-    details: ['LAST STEP', 'Tell us what you build.', 'Four quick details and your application is in.'],
+    details: ['LAST STEP', 'Tell us what you build.', 'A few quick details and your application is in.'],
     photos: ['APPLICATION SENT', 'Put a face to the name.', 'Members see your photo and company logo when they discover you. You can change them any time.'],
     done: ['APPLICATION SENT', "You're on the list.", "Our team checks every founder. We'll email you as soon as you're approved, then just sign in the same way."],
   }[step];
@@ -64,6 +66,7 @@ export function JoinForm({ via, token, email = '', name: knownName = '' }: Props
         {via === 'email' || !knownName ? <Field label="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" placeholder="Asha Patil" maxLength={150} /> : null}
         <Field label="Company" value={businessName} onChangeText={setBusinessName} autoCapitalize="words" placeholder="Patil Foods" maxLength={120} />
         <ChipGroup label="Your role" options={ROLES} value={roleTitle} onChange={setRoleTitle} />
+        <ChipGroup label="Industry (optional)" options={INDUSTRIES} value={industry} onChange={value => setIndustry(value === industry ? '' : value)} />
         <CityPicker value={city} onChange={setCity} />
       </> : null}
       {step === 'photos' ? <View style={{ backgroundColor: c.surface, borderRadius: 20, borderWidth: 1, borderColor: c.glassBorder, overflow: 'hidden', paddingBottom: 22, marginBottom: 24 }}>
