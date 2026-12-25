@@ -1,10 +1,12 @@
 from html import escape
+import logging
 from typing import Any
 
 import httpx
 
 from app.core.config import get_settings
 
+logger = logging.getLogger(__name__)
 _RESEND_URL = "https://api.resend.com/emails"
 
 
@@ -58,73 +60,48 @@ async def send_password_reset_email(*, to_email: str, reset_url: str) -> None:
 
 async def send_login_code_email(*, to_email: str, code: str) -> bool:
     """Deliver a short-lived login code. Never log the code or recipient."""
-    settings = get_settings()
-    if not settings.resend_api_key:
-        return False
-
-    html = f"""
-    <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#102758">
+    return await _send(to=[to_email], subject="Your B Square sign-in code", body=f"""
       <h2>Your B Square sign-in code</h2>
       <p>Enter this code in the B Square app to sign in:</p>
       <p style="font-size:32px;font-weight:700;letter-spacing:8px;padding:20px;background:#F1F5FC;text-align:center">{code}</p>
       <p>This code expires in 5 minutes. Never share it with anyone.</p>
-      <p>If you didn't request this code, you can ignore this email.</p>
-    </div>
-    """
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                _RESEND_URL,
-                headers={
-                    "Authorization": f"Bearer {settings.resend_api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "from": settings.resend_from_email,
-                    "to": [to_email],
-                    "subject": "Your B Square sign-in code",
-                    "html": html,
-                },
-            )
-            response.raise_for_status()
-        return True
-    except httpx.HTTPError:
-        return False
+      <p>If you didn't request this code, you can ignore this email.</p>""")
 
 
 async def send_signup_code_email(*, to_email: str, code: str) -> bool:
     """Email a new applicant's six-digit verification code via Resend."""
-    settings = get_settings()
-    if not settings.resend_api_key:
-        return False
-    html = f"""
-    <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#102758">
+    return await _send(to=[to_email], subject="Verify your B Square email", body=f"""
       <h2>Verify your B Square email</h2>
       <p>Enter this code in the B Square app to continue your membership application.</p>
       <p style="font-size:32px;font-weight:700;letter-spacing:8px;padding:20px;background:#F1F5FC;text-align:center">{code}</p>
       <p>This code expires in 5 minutes. Never share it with anyone.</p>
-      <p>If you didn't request this email, you can ignore it.</p>
-    </div>
-    """
+      <p>If you didn't request this email, you can ignore it.</p>""")
+
+
+async def send_already_applied_email(*, to_email: str) -> bool:
+    """Someone tried to join with an address that already has an account."""
+    return await _send(to=[to_email], subject="You already have a B Square account", body="""
+      <h2>You're already registered</h2>
+      <p>This email already has a B Square account, so there is no need to join again.</p>
+      <p>If you're approved, go back and sign in with this email. If you applied recently, our
+      team is still reviewing your application and will email you.</p>
+      <p>If this wasn't you, you can ignore this email.</p>""")
+
+
+async def send_no_account_email(*, to_email: str) -> bool:
+    """Someone tried to sign in with an address that has never joined."""
+    return await _send(to=[to_email], subject="Finish joining B Square", body="""
+      <h2>You don't have an account yet</h2>
+      <p>You asked for a sign-in code, but this email hasn't joined B Square yet.</p>
+      <p>Open the app and apply for membership with this email. It takes about a minute.</p>
+      <p>If this wasn't you, you can ignore this email.</p>""")
+
+
+def _error_name(response: httpx.Response) -> str:
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                _RESEND_URL,
-                headers={
-                    "Authorization": f"Bearer {settings.resend_api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "from": settings.resend_from_email,
-                    "to": [to_email],
-                    "subject": "Verify your B Square email",
-                    "html": html,
-                },
-            )
-            response.raise_for_status()
-        return True
-    except httpx.HTTPError:
-        return False
+        return str(response.json().get("name", ""))[:60]
+    except (ValueError, AttributeError):
+        return ""
 
 
 async def _send(*, to: list[str], subject: str, body: str) -> bool:
@@ -141,10 +118,13 @@ async def _send(*, to: list[str], subject: str, body: str) -> bool:
                     "html": f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#102758">{body}</div>',
                 },
             )
-            response.raise_for_status()
-        return True
-    except httpx.HTTPError:
-        return False
+        if response.is_success:
+            return True
+        # The reason only (e.g. unverified domain, daily limit), never who or what.
+        logger.error("Resend refused an email: HTTP %s %s", response.status_code, _error_name(response))
+    except httpx.HTTPError as exc:
+        logger.error("Resend could not be reached: %s", type(exc).__name__)
+    return False
 
 
 async def send_entry_code_email(*, to_email: str, code: str) -> bool:

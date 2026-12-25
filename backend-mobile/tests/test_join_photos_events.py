@@ -284,3 +284,72 @@ def test_connection_request_pushes_to_the_recipients_phone(run, monkeypatch):
         assert (await client.post(f"/connections/request/{c}", headers=asha)).status_code == 200
         assert await db.push_tokens.count_documents({}) == 0, "Uninstalled phones are forgotten"
     run(scenario)
+
+
+def test_live_app_codes_never_fail_silently(run, monkeypatch):
+    """The version already in the stores uses these two endpoints."""
+    from app.api.v1 import email_code, signup_email
+
+    sent, delivered = [], [True]
+
+    def fake(kind):
+        async def send(*, to_email, code=None):
+            sent.append((kind, to_email))
+            return delivered[0]
+        return send
+
+    monkeypatch.setattr(signup_email, "send_signup_code_email", fake("join code"))
+    monkeypatch.setattr(signup_email, "send_already_applied_email", fake("already joined"))
+    monkeypatch.setattr(email_code, "send_login_code_email", fake("login code"))
+    monkeypatch.setattr(email_code, "send_no_account_email", fake("no account"))
+
+    async def scenario(client, db, mail):
+        await member(db, "member@acme.in")
+        join, login = "/auth/signup-email/request", "/auth/email-code/request"
+        answers = [await client.post(path, json={"email": email})
+                   for path in (join, login) for email in ("new@acme.in", "member@acme.in")]
+        assert [kind for kind, _ in sent] == ["join code", "already joined", "no account", "login code"]
+        assert {r.status_code for r in answers} == {200}
+        assert answers[0].json() == answers[1].json() and answers[2].json() == answers[3].json(), "Never reveal members"
+
+        delivered[0] = False
+        for path in (join, login):
+            for email in ("other@acme.in", "member@acme.in"):
+                await db.email_login_codes.delete_many({})
+                assert (await client.post(path, json={"email": email})).status_code == 503
+        for _ in range(5):
+            r = await client.post(join, json={"email": "other@acme.in"})
+        assert r.status_code == 429
+    run(scenario)
+
+
+def test_password_reset_needs_matching_passwords_and_new_industries_save(run):
+    async def scenario(client, db, mail):
+        user_id, headers = await member(db, "a@acme.in", resetPasswordToken="tok",
+                                        resetPasswordExpires=__import__("datetime").datetime.utcnow() + timedelta(hours=1))
+        page = (await client.get("/auth/reset-password", params={"token": '"><script>x</script>'})).text
+        assert "confirm_password" in page and "<script>x" not in page
+        form = {"token": "tok", "new_password": "good-password-1", "confirm_password": "good-password-2"}
+        assert "match" in (await client.post("/auth/reset-password", data=form)).text
+        form["confirm_password"] = form["new_password"]
+        assert "has been reset" in (await client.post("/auth/reset-password", data=form)).text
+        for industry in ("Hotels & Hospitality", "Teaching & Training", "Green & Sustainability"):
+            r = await client.patch("/users/me/profile", json={"industry": industry}, headers=headers)
+            assert r.json()["industry"] == industry
+    run(scenario)
+
+
+def test_expired_linkedin_sign_in_returns_to_the_app(run):
+    async def scenario(client, db, mail):
+        r = await client.get("/auth/linkedin/callback-v2", params={"state": "used", "code": "x"})
+        assert r.status_code == 302 and r.headers["location"].startswith("bsquare://linkedin-callback?error=")
+    run(scenario)
+
+
+def test_app_and_server_offer_the_same_industries():
+    from pathlib import Path
+    import re
+
+    from app.core.constants import INDUSTRIES
+    source = (Path(__file__).parents[2] / "mobile/lib/industries.ts").read_text()
+    assert re.findall(r"'([^']+)'", source.split("[", 1)[1]) == INDUSTRIES

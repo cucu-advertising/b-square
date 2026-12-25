@@ -1,5 +1,5 @@
 import { Ref, useState } from 'react';
-import { Text, TextInput, TextInputProps, View } from 'react-native';
+import { Pressable, Text, TextInput, TextInputProps, View } from 'react-native';
 import { CITIES } from '../lib/cities';
 import { BSQUARE, useThemeColors } from '../lib/theme';
 import { ScalePressable } from './AnimatedUI';
@@ -9,12 +9,20 @@ export function FieldLabel({ children }: { children: string }) {
   return <Text style={{ color: c.textDim, fontFamily: 'Ubuntu_500Medium', marginBottom: 8 }}>{children}</Text>;
 }
 
-export function Field({ label, style, ...props }: TextInputProps & { label: string; ref?: Ref<TextInput> }) {
+/** Password fields get a Show button, so people can check what they typed. */
+export function Field({ label, style, secureTextEntry, ...props }: TextInputProps & { label: string; ref?: Ref<TextInput> }) {
   const c = useThemeColors();
+  const [shown, setShown] = useState(false);
   return <View style={{ marginBottom: 18 }}>
     <FieldLabel>{label}</FieldLabel>
-    <TextInput accessibilityLabel={label} placeholderTextColor={c.textFaint} {...props}
-      style={[{ color: c.text, backgroundColor: BSQUARE.field, borderColor: c.glassBorder, borderWidth: 1, borderRadius: 13, padding: 16, fontFamily: 'Ubuntu_400Regular', fontSize: 16 }, style]} />
+    <View>
+    <TextInput accessibilityLabel={label} placeholderTextColor={c.textFaint} {...props} secureTextEntry={secureTextEntry && !shown}
+      style={[{ color: c.text, backgroundColor: BSQUARE.field, borderColor: c.glassBorder, borderWidth: 1, borderRadius: 13, padding: 16, fontFamily: 'Ubuntu_400Regular', fontSize: 16 }, secureTextEntry ? { paddingRight: 72 } : null, style]} />
+    {secureTextEntry ? <Pressable accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'} onPress={() => setShown(!shown)}
+      style={{ position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: 16 }}>
+      <Text style={{ color: c.accent, fontFamily: 'Ubuntu_500Medium', fontSize: 14 }}>{shown ? 'Hide' : 'Show'}</Text>
+    </Pressable> : null}
+    </View>
   </View>;
 }
 

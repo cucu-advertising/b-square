@@ -13,7 +13,7 @@ from app.api.v1.email_code import _consume_rate_limit
 from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.connection import get_db
-from app.services.email_service import send_signup_code_email
+from app.services.email_service import send_already_applied_email, send_signup_code_email
 from app.services.admission import can_apply_with
 
 router = APIRouter(prefix="/auth/signup-email", tags=["auth"])
@@ -45,12 +45,13 @@ async def send_signup_email_code(payload: SignupEmailRequest, request: Request) 
     response = {"message": "If this email can be used, a verification code will be sent."}
     ip = request.client.host if request.client else "unknown"
     if not await _consume_rate_limit("signup-ip:" + digest("", "ip", ip), 40, now):
-        return response
+        raise AppError("Too many codes requested. Please try again in an hour.", 429)
     if not await _consume_rate_limit("signup-email:" + digest(email, "limit", ""), 5, now):
-        return response
+        raise AppError("Too many codes requested. Please try again in an hour.", 429)
     if await get_db().users.find_one({"email": email}, {"_id": 1}):
-        return response
-    if not get_settings().resend_api_key:
+        # Told by email, not in the app, so nobody else can look up members.
+        if not await send_already_applied_email(to_email=email):
+            raise AppError("We couldn't send the email. Please try again, or continue with LinkedIn.", 503)
         return response
 
     collection = get_db().signup_email_codes
@@ -74,6 +75,7 @@ async def send_signup_email_code(payload: SignupEmailRequest, request: Request) 
     delivered = await send_signup_code_email(to_email=email, code=code)
     if not delivered:
         await collection.delete_one({"_id": email, "digest": record["digest"]})
+        raise AppError("We couldn't send the email. Please try again, or continue with LinkedIn.", 503)
     return response
 
 

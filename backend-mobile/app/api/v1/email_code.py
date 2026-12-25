@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.db.connection import get_db
 from app.services.auth_service import AuthService, serialize_user
-from app.services.email_service import send_login_code_email
+from app.services.email_service import send_login_code_email, send_no_account_email
 
 router = APIRouter(prefix="/auth/email-code", tags=["auth"])
 CODE_LIFETIME = timedelta(minutes=5)
@@ -86,9 +86,9 @@ async def request_email_code(payload: RequestEmailCode, request: Request) -> dic
     ).hexdigest()
 
     if not await _consume_rate_limit(ip_key, MAX_PER_IP, now):
-        return response
+        raise AppError("Too many codes requested. Please try again in an hour.", 429)
     if not await _consume_rate_limit(email_key, MAX_PER_EMAIL, now):
-        return response
+        raise AppError("Too many codes requested. Please try again in an hour.", 429)
 
     collection = get_db().email_login_codes
     record = await collection.find_one({"_id": email})
@@ -97,7 +97,10 @@ async def request_email_code(payload: RequestEmailCode, request: Request) -> dic
 
     # Codes must never be issued for accounts not already registered.
     user = await get_db().users.find_one({"email": email}, {"_id": 1})
-    if not user or not get_settings().resend_api_key:
+    if not user:
+        # Told by email, not in the app, so nobody else can look up members.
+        if not await send_no_account_email(to_email=email):
+            raise AppError("We couldn't send the email. Please try again, or continue with LinkedIn.", 503)
         return response
 
     code = f"{secrets.randbelow(1_000_000):06d}"
@@ -124,6 +127,7 @@ async def request_email_code(payload: RequestEmailCode, request: Request) -> dic
     if not delivered:
         # Avoid removing a newer request if one somehow replaced this code.
         await collection.delete_one({"_id": email, "digest": new_record["digest"]})
+        raise AppError("We couldn't send the email. Please try again, or continue with LinkedIn.", 503)
     return response
 
 

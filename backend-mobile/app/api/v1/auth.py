@@ -1,3 +1,4 @@
+from html import escape
 import secrets
 from datetime import datetime, timezone
 from typing import Annotated, Literal
@@ -303,8 +304,10 @@ async def reset_password_page(token: str = "") -> HTMLResponse:
         return HTMLResponse(_RESET_PAGE_TEMPLATE.format(body=body, msg_color="#ff6b6b"))
     body = f"""
       <form method="post" action="/api/v1/auth/reset-password">
-        <input type="hidden" name="token" value="{token}">
-        <input type="password" name="new_password" placeholder="New password" minlength="8" required>
+        <input type="hidden" name="token" value="{escape(token)}">
+        <input type="password" id="p1" name="new_password" placeholder="New password (8 or more characters)" minlength="8" autocomplete="new-password" required>
+        <input type="password" id="p2" name="confirm_password" placeholder="Type it again" minlength="8" autocomplete="new-password" required>
+        <label><input type="checkbox" style="width:auto" onclick="p1.type=p2.type=this.checked?'text':'password'"> Show password</label>
         <button type="submit">Set new password</button>
       </form>
     """
@@ -316,8 +319,11 @@ async def reset_password_submit(
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
     token: Annotated[str, Form()],
     new_password: Annotated[str, Form()],
+    confirm_password: Annotated[str | None, Form()] = None,
 ) -> HTMLResponse:
     try:
+        if confirm_password is not None and confirm_password != new_password:
+            raise AppError("The two passwords don't match. Go back and try again.", 422)
         await auth_service.reset_password(token, new_password)
     except AppError as e:
         body = f'<p class="msg">{e.message}</p>'

@@ -113,7 +113,8 @@ def test_work_email_linkedin_and_admission_end_to_end(monkeypatch):
                     "/api/v1/auth/linkedin/callback-v2",
                     params={"state": state, "code": "test-code"},
                 )
-                assert r.status_code == 401, "OAuth state must not be replayable"
+                assert "ticket=" not in r.headers["location"], "OAuth state must not be replayable"
+                assert "error=" in r.headers["location"]
                 r = await client.post("/api/v1/auth/linkedin/complete", json={"ticket": callback_ticket})
                 assert r.status_code == 200, r.text
                 assert r.json()["status"] == "profile_required"

@@ -125,14 +125,20 @@ async function request<T>(path: string, options: { method?: string; body?: unkno
   const token = options.token !== undefined ? options.token : await getAccessToken();
   const isForm = options.body instanceof FormData;
   let res: Response;
+  // Without a limit, a stalled connection leaves people on a spinner for ever.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), isForm ? 90000 : 25000);
+  let data: any;
   try {
     res = await fetch(`${baseURL}/api/v1${path}`, {
       method: options.method || 'GET',
+      signal: abort.signal,
       headers: { ...(isForm ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(options.body !== undefined ? { body: isForm ? options.body as FormData : JSON.stringify(options.body) } : {}),
     });
-  } catch { throw new ApiError(0, 'Cannot reach B Square. Check your internet connection and API address.'); }
-  const data: any = await res.json().catch(() => ({}));
+    data = await res.json().catch(e => { if (abort.signal.aborted) throw e; return {}; });
+  } catch { throw new ApiError(0, 'Cannot reach B Square. Check your internet connection and try again.'); }
+  finally { clearTimeout(timer); }
   if (res.status === 401 && options.retry !== false && path !== '/auth/refresh' && path !== '/auth/login') {
     // Another request may have refreshed while this one was in flight.
     const current = await getAccessToken();
